@@ -5,6 +5,7 @@
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "react-jsx",
+    "paths": { "@engine": ["../../packages/engine/src/index.ts"], "@engine/*": ["../../packages/engine/src/*"] },
     "types": ["vite/client", "node"]
   },
   "include": ["src", "e2e", "vite.config.ts"]
