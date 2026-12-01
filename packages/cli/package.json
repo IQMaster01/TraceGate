@@ -5,7 +5,8 @@
   "type": "module",
   "bin": { "tracegate": "./bin/tracegate.mjs" },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit"
-  }
+    "build": "npm run build --workspace @tracegate/engine && tsc",
+    "typecheck": "npm run build --workspace @tracegate/engine && tsc --noEmit"
+  },
+  "dependencies": { "@tracegate/engine": "0.0.0" }
 }

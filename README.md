@@ -17,6 +17,24 @@ npm run verify:docs
 
 The browser smoke test requires Playwright Chromium. Set it up with `npx playwright install --only-shell chromium`.
 
-The scaffold provides an offline Node.js doctor check and a static browser entry point. The deterministic engine tests use the synthetic incident traces and invoice schema to verify cache replay, retry and tool-loop detection, offline pricing, and the regression gate. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
+The CLI uses the offline engine for cache replay, retry and tool-loop detection, token pricing, and the regression gate. The browser currently provides a static entry point. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
 
-The two cache incidents use short prompts. A replay minimum of 128 cacheable tokens and a 32-token block make their divergence visible.
+## CLI
+
+After building, run `npm exec -- tracegate` from the repository root. This example returns exit code `1` because the candidate fails the invoice schema.
+
+```sh
+npm exec -- tracegate check fixtures/04-schema-drift-baseline.jsonl fixtures/04-schema-drift-candidate.jsonl --schema fixtures/schemas/invoice.schema.json --format markdown
+```
+
+Use `diff` with the same arguments for a report-only comparison, or add `--fail-on-regression` to enforce the gate. The `--preset compact` option uses a 128-token replay minimum and a 32-token block for the short cache incidents. Both comparisons accept `--format pretty|json|markdown`. Diagnostics go to stderr. Markdown contains aggregate metrics and counts for CI use.
+
+Use `--max-cost-increase` for a percentage and `--max-cache-drop` for a percentage-point drop. Use `--max-consecutive-repeats` and `--max-session-retries` for integer caps. By default, imports are strict and missing baseline cases and candidate loop breaches fail the gate. The `--lenient`, `--allow-missing-cases`, and `--loops-warn-only` flags adjust those policies. Use `--require-reported-tokens` to require reported input and output counts.
+
+An optional `tracegate.config.json` supplies defaults. An explicit `--config` selects a different file. Flags take precedence over config values and presets. Use `schema` for a default output schema and `schemas` for a map from case IDs to schema paths. Schema paths in config are relative to that config file. All comparison inputs resolve to regular files within the working directory. Trace files are capped at 5 MiB and 25,000 physical lines. Each config and schema file is capped at 256 KiB.
+
+Exit codes are `0` for success or a valid report-only diff, `1` for a gate failure, `2` for invalid input, config, or usage, and `3` for an unexpected failure. Run `npm run cli:doctor` to verify the Node runtime, bundled pricing, and the synthetic fixture manifest offline.
+
+## GitHub Actions
+
+Check out the caller repository and set up Node.js 22.13 or later before invoking the [composite Action](.github/actions/tracegate-gate/action.yml). Supply `baseline` and `candidate` paths and optionally `schema` and `preset`. The Action builds TraceGate from its own source checkout, checks inputs under the caller's checkout, appends aggregate Markdown to the job summary, and forwards the CLI exit code. The [repository workflow](.github/workflows/ci.yml) exercises a healthy comparison and all four synthetic incident pairs.

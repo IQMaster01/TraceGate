@@ -1,0 +1,37 @@
+name: TraceGate gate
+description: Check runner-local TraceGate traces and append a redacted Markdown report.
+inputs:
+  baseline:
+    description: Baseline JSONL path within the checkout
+    required: true
+  candidate:
+    description: Candidate JSONL path within the checkout
+    required: true
+  schema:
+    description: Optional output schema path within the checkout
+    required: false
+  preset:
+    description: Replay preset (production or compact)
+    required: false
+runs:
+  using: composite
+  steps:
+    - name: Install and build TraceGate
+      id: build
+      shell: bash
+      working-directory: ${{ github.action_path }}/../../..
+      run: |
+        npm ci --ignore-scripts
+        npm run build --workspace @tracegate/cli
+    - name: Check traces and publish report
+      if: ${{ !cancelled() }}
+      shell: bash
+      working-directory: ${{ github.workspace }}
+      env:
+        TRACEGATE_ACTION_PATH: ${{ github.action_path }}
+        TRACEGATE_BUILD_OUTCOME: ${{ steps.build.outcome }}
+        TRACEGATE_BASELINE: ${{ inputs.baseline }}
+        TRACEGATE_CANDIDATE: ${{ inputs.candidate }}
+        TRACEGATE_SCHEMA: ${{ inputs.schema }}
+        TRACEGATE_PRESET: ${{ inputs.preset }}
+      run: node "$TRACEGATE_ACTION_PATH/run.mjs"

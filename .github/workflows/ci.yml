@@ -1,0 +1,48 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run cli:doctor
+      - run: node scripts/verify-docs.mjs
+      - name: Gate a healthy fixture with the composite action
+        uses: ./.github/actions/tracegate-gate
+        with:
+          baseline: fixtures/04-schema-drift-baseline.jsonl
+          candidate: fixtures/04-schema-drift-baseline.jsonl
+          schema: fixtures/schemas/invoice.schema.json
+      - name: Verify incident fixtures fail the gate
+        shell: bash
+        env:
+          TRACEGATE_ACTION_PATH: ${{ github.workspace }}/.github/actions/tracegate-gate
+          TRACEGATE_PRESET: compact
+        run: |
+          for incident in 01-broken-cache-prefix 02-tool-key-order-drift 03-retry-loop-storm 04-schema-drift; do
+            export TRACEGATE_BASELINE="fixtures/$incident-baseline.jsonl"
+            export TRACEGATE_CANDIDATE="fixtures/$incident-candidate.jsonl"
+            export TRACEGATE_SCHEMA=''
+            if [[ "$incident" == 04-schema-drift ]]; then
+              TRACEGATE_SCHEMA=fixtures/schemas/invoice.schema.json
+            fi
+            status=0
+            node "$TRACEGATE_ACTION_PATH/run.mjs" || status=$?
+            [[ "$status" == 1 ]] || { echo "Expected gate exit 1 for $incident, got $status"; exit 1; }
+          done

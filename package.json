@@ -8,9 +8,10 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "lint": "eslint .",
+    "pretest": "npm run build --workspace @tracegate/cli",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "cli:doctor": "npm run build --workspace @tracegate/cli && node packages/cli/dist/cli.js doctor",
+    "cli:doctor": "npm run build --workspace @tracegate/cli && node packages/cli/bin/tracegate.mjs doctor",
     "verify:docs": "node scripts/verify-docs.mjs"
   },
   "devDependencies": {
