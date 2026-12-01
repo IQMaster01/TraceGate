@@ -8,6 +8,7 @@
 | 4 | Core Deterministic Engine | `feat/core-engine` | GPT-6.2 Sol (Extra High) | [Engine implementation](packages/engine/src) and [fixture-backed tests](packages/engine/test) |
 | 5 | CLI and Repository CI | `feat/cli-and-ci` · base `70ee098` | GPT-6.2 Sol (Medium) | [CLI tests](packages/cli/test), [composite Action](.github/actions/tracegate-gate/action.yml), and [CI workflow](.github/workflows/ci.yml) |
 | 6 | Browser Sandbox and Playwright | `feat/web-sandbox` · base `4d05de0` | GPT-6.2 Sol (High) | [Web workspace](apps/web), [browser tests](apps/web/e2e), and [synthetic presets](fixtures) |
+| 7 | Live Demo and Quickstart | `docs/live-demo-link` · base `25ef9fc` | GPT-6 (Codex) | [Live demo and architecture](README.md#tracegate) and [quickstart](README.md#quickstart) |
 
 ## Entry 1 · Scaffold / Guardrails
 
@@ -73,3 +74,9 @@ All eight Playwright checks passed against the production build in Chromium:
 8. Replay, preview, and uploads generate zero requests after page load and leave browser storage empty.
 
 On Windows with Node.js 26.13.1, the workspace build, typecheck, lint, 97 unit tests, CLI doctor, documentation verifier, and whitespace checks passed. Inspected browser layouts at 1,440 px and 390 px.
+
+## Entry 7 · Live Demo and Quickstart
+
+Added the hosted sandbox link, a diagram showing how the browser worker and CLI share the offline engine, and a quickstart for the unit suite, CLI doctor, and browser suite. The Vercel URL returned HTTP 200. The README examples use synthetic fixtures.
+
+On Windows with Node.js 26.13.1, `npm test` passed 97 tests, `npm run cli:doctor` passed, and `npm run test:e2e` passed all eight Playwright tests. Playwright exited successfully after its local preview server was stopped manually during teardown. `node scripts/verify-docs.mjs` and `git diff --check` passed.
