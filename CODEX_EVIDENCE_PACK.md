@@ -6,6 +6,7 @@
 | 2 | Understand & Plan | `docs/spec-and-plan` | GPT-6.2 Sol (High) | Eight-question Reverse Interview, [`SPEC.md`](SPEC.md), and [`PLANS.md`](PLANS.md) |
 | 3 | Foundation, Custom Skills, Scoped AGENTS.md, and 22 Synthetic Incident Records | `chore/skills-scaffold-fixtures` | GPT-6.2 Sol Medium | [Workspace checks](README.md#foundation-checks), [project skills](.agents/skills), and [synthetic incidents](fixtures) |
 | 4 | Core Deterministic Engine | `feat/core-engine` | GPT-6.2 Sol (Extra High) | [Engine implementation](packages/engine/src) and [fixture-backed tests](packages/engine/test) |
+| 5 | CLI and Repository CI | `feat/cli-and-ci` · base `70ee098` | GPT-6.2 Sol (Medium) | [CLI tests](packages/cli/test), [composite Action](.github/actions/tracegate-gate/action.yml), and [CI workflow](.github/workflows/ci.yml) |
 
 ## Entry 1 · Scaffold / Guardrails
 
@@ -42,3 +43,11 @@ Applied `security-audit-gate` across `packages/engine`. Verified inert prototype
 The audit added four tests. Two were red before the fixes. Schema compilation now budgets repeated instance and schema paths, and schema inputs with inherited rules are rejected as invalid configuration. The targeted parser and diff suites passed all 44 tests after the fixes. The root `npm audit --fetch-retries=0` reported zero vulnerabilities.
 
 On Node.js 26.13.1, `node scripts/verify-docs.mjs`, `npm run typecheck`, `npm run lint`, `npm test` (62 tests), and `npm run build --workspace @tracegate/engine` passed. `git diff --check` also passed.
+
+## Entry 5 · CLI and Repository CI
+
+Implemented `check`, `diff`, and offline `doctor` against the merged engine. The CLI reports pretty, JSON, and Markdown comparisons. The composite Action appends aggregate Markdown to the caller's job summary and forwards the CLI exit code. Repository CI checks a healthy fixture with the composite Action and expects gate failures from all four synthetic incident pairs.
+
+Applied `security-audit-gate` to the CLI and Action. Verified traversal rejection, absolute-path confinement, junctions or symlinks resolving outside the workspace, multiple hard links, regular-file checks, exact and exceeded trace byte and line limits, malformed UTF-8 with physical line diagnostics, duplicate JSON keys, and bounded JSON nesting. Verified that prototype-like case IDs stay inert, schema references resolve within the supplied document, and unsupported regex patterns are rejected. Checked that failure diagnostics omit rejected paths and that Action summaries contain aggregate results. The root `npm audit --fetch-retries=0` reported zero vulnerabilities. The first attempt could not reach the registry from the restricted environment.
+
+On Windows with Node.js 26.13.1, `npm run typecheck`, `npm run lint`, `npm test` (97 tests), `npm run cli:doctor`, `node scripts/verify-docs.mjs`, and `git diff --check` passed. A disposable checkout copy passed `npm ci --offline` and ran the documented `npm exec -- tracegate` commands through a clean npm launcher. The Action runner forwarded exit codes 0–3 in local tests and returned 1 for all four incident pairs. The hosted Ubuntu workflow with Node.js 22 remains pending review and publication.
