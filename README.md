@@ -15,9 +15,21 @@ npm run cli:doctor
 npm run verify:docs
 ```
 
-The browser smoke test requires Playwright Chromium. Set it up with `npx playwright install --only-shell chromium`.
+The Playwright suite tests the production browser build. Set up Chromium with `npx playwright install --only-shell chromium`.
 
-The CLI uses the offline engine for cache replay, retry and tool-loop detection, token pricing, and the regression gate. The browser currently provides a static entry point. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
+The CLI and browser use the same offline engine for cache replay, retry and tool-loop detection, pricing, and the regression gate. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
+
+## Browser sandbox
+
+```sh
+npm --workspace @tracegate/web run dev
+```
+
+Open the local URL printed by Vite and choose one of five presets, including a healthy comparison, or upload baseline and candidate JSONL files. Each upload can contain up to 5 MiB and 25,000 physical lines. The browser worker replays traces in memory and reports skipped lines with source locations.
+
+The verdict shows token-weighted cache hit rates and estimated USD and INR spend at 1,000, 10,000, and 100,000 requests per month. The breakpoint view marks the first changed character and the reusable cache boundary. Preview Fix replays changes to the candidate with estimated input and cache tokens and holds output usage fixed. The CI panel copies the matching CLI command and composite Action snippet.
+
+The production build is static, requires no account, and denies outbound connections. Reloading clears uploads and edits.
 
 ## CLI
 

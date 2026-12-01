@@ -7,6 +7,7 @@
 | 3 | Foundation, Custom Skills, Scoped AGENTS.md, and 22 Synthetic Incident Records | `chore/skills-scaffold-fixtures` | GPT-6.2 Sol Medium | [Workspace checks](README.md#foundation-checks), [project skills](.agents/skills), and [synthetic incidents](fixtures) |
 | 4 | Core Deterministic Engine | `feat/core-engine` | GPT-6.2 Sol (Extra High) | [Engine implementation](packages/engine/src) and [fixture-backed tests](packages/engine/test) |
 | 5 | CLI and Repository CI | `feat/cli-and-ci` · base `70ee098` | GPT-6.2 Sol (Medium) | [CLI tests](packages/cli/test), [composite Action](.github/actions/tracegate-gate/action.yml), and [CI workflow](.github/workflows/ci.yml) |
+| 6 | Browser Sandbox and Playwright | `feat/web-sandbox` · base `4d05de0` | GPT-6.2 Sol (High) | [Web workspace](apps/web), [browser tests](apps/web/e2e), and [synthetic presets](fixtures) |
 
 ## Entry 1 · Scaffold / Guardrails
 
@@ -51,3 +52,24 @@ Implemented `check`, `diff`, and offline `doctor` against the merged engine. The
 Applied `security-audit-gate` to the CLI and Action. Verified traversal rejection, absolute-path confinement, junctions or symlinks resolving outside the workspace, multiple hard links, regular-file checks, exact and exceeded trace byte and line limits, malformed UTF-8 with physical line diagnostics, duplicate JSON keys, and bounded JSON nesting. Verified that prototype-like case IDs stay inert, schema references resolve within the supplied document, and unsupported regex patterns are rejected. Checked that failure diagnostics omit rejected paths and that Action summaries contain aggregate results. The root `npm audit --fetch-retries=0` reported zero vulnerabilities. The first attempt could not reach the registry from the restricted environment.
 
 On Windows with Node.js 26.13.1, `npm run typecheck`, `npm run lint`, `npm test` (97 tests), `npm run cli:doctor`, `node scripts/verify-docs.mjs`, and `git diff --check` passed. A disposable checkout copy passed `npm ci --offline` and ran the documented `npm exec -- tracegate` commands through a clean npm launcher. The Action runner forwarded exit codes 0–3 in local tests and returned 1 for all four incident pairs. The hosted Ubuntu workflow with Node.js 22 remains pending review and publication.
+
+## Entry 6 · Browser Sandbox and Playwright
+
+Added a zero-auth React, Vite, and Tailwind sandbox backed by a cancellable browser worker that imports the offline engine. The five presets cover a timestamp at the start of a system prompt, a tool JSON key-order change, six retries, invoice schema drift, and a healthy comparison. The timestamp fixture produced a 183.60% increase in matched-case spend. Preview Fix recovered 75.0% simulated cache use and saved $0.63 (₹53.95) at 10,000 requests per month. The source gate verdict stays visible while the preview shows the estimated effect of edits.
+
+Applied `security-audit-gate` to browser uploads and editing. The file picker and drop zone share the 5 MiB check before file reads. The engine checks 25,000 physical lines on the original bytes before parsing and preserves line numbers for malformed JSON and UTF-8. Reviewed the engine's JSON depth and node bounds, duplicate-key rejection, own-key handling, schema work budget and in-document references, and restrictions on schema patterns. Browser edits reuse the bounded parser and canonicalizer. The browser terminates superseded workers and applies a time limit to active analysis.
+
+The production page denies outbound connections and runs replay in a Blob worker under that policy. React renders trace values as text. CI snippets use fixture or example paths and exclude trace contents. The CLI path review covered checkout confinement, link resolution, regular-file and size checks before reading, sanitized failures, and documented exit codes. The root lockfile audit reported zero known vulnerabilities after a restricted-network attempt failed.
+
+All eight Playwright checks passed against the production build in Chromium:
+
+1. Sandbox landing loads.
+2. Incident 1 shows the failed verdict and exact breakpoint. Preview Fix recovers cache and lowers projected spend.
+3. The remaining failure presets show key-order drift, six retries, and the invoice schema violation. The key-order fix restores prefix reuse.
+4. Live edits suppress estimates for invalid JSON and resume replay after correction.
+5. Clipboard buttons copy the CLI command and GitHub Action snippet with the active preset's paths and flags.
+6. File picker and drag-and-drop imports preserve malformed-line diagnostics, escape trace markup, and clear state on reload.
+7. Files at both upload limits are accepted. Files over either limit are rejected.
+8. Replay, preview, and uploads generate zero requests after page load and leave browser storage empty.
+
+On Windows with Node.js 26.13.1, the workspace build, typecheck, lint, 97 unit tests, CLI doctor, documentation verifier, and whitespace checks passed. Inspected browser layouts at 1,440 px and 390 px.
