@@ -17,6 +17,6 @@ npm run verify:docs
 
 The browser smoke test requires Playwright Chromium. Set it up with `npx playwright install --only-shell chromium`.
 
-The scaffold provides an offline Node.js doctor check and a static browser entry point. The [synthetic incident traces](fixtures) and [invoice schema](fixtures/schemas/invoice.schema.json) are ready for the replay and gate implementation described in [SPEC.md](SPEC.md).
+The scaffold provides an offline Node.js doctor check and a static browser entry point. The deterministic engine tests use the synthetic incident traces and invoice schema to verify cache replay, retry and tool-loop detection, offline pricing, and the regression gate. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
 
 The two cache incidents use short prompts. A replay minimum of 128 cacheable tokens and a 32-token block make their divergence visible.
