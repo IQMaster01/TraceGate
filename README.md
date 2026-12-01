@@ -1,23 +1,42 @@
 # TraceGate
+
 Deterministic prompt-cache, token-cost, and regression gate for LLM apps
 
-## Foundation checks
+**[Live Demo Sandbox](https://trace-gate.vercel.app)** · Compare baseline and candidate traces with built-in synthetic incidents.
 
-Use Node.js 22.13 or later. With dependency installation approved, install from the lockfile with `npm ci`.
+## Architecture
+
+```mermaid
+flowchart LR
+    Traces[Baseline and candidate JSONL] --> Browser[Web sandbox worker]
+    Traces --> CLI[TraceGate CLI]
+    CI[GitHub Actions] --> CLI
+    Browser --> Engine[Deterministic offline engine]
+    CLI --> Engine
+```
+
+The shared engine replays cache prefixes, estimates token costs, detects retry and tool loops, and evaluates regressions.
+
+## Quickstart
+
+Use Node.js 22.13 or later. With dependency installation approved, run `npm ci` from the repository root. Set up Playwright Chromium with `npx playwright install --only-shell chromium` to test the production browser build.
+
+```sh
+npm test
+npm run cli:doctor
+npm run test:e2e
+```
+
+## Foundation checks
 
 ```sh
 npm run build
 npm run typecheck
 npm run lint
-npm test
-npm run test:e2e
-npm run cli:doctor
 npm run verify:docs
 ```
 
-The Playwright suite tests the production browser build. Set up Chromium with `npx playwright install --only-shell chromium`.
-
-The CLI and browser use the same offline engine for cache replay, retry and tool-loop detection, pricing, and the regression gate. [Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
+[Synthetic traces](fixtures) · [Invoice schema](fixtures/schemas/invoice.schema.json) · [Specification](SPEC.md) · [Milestone evidence](CODEX_EVIDENCE_PACK.md)
 
 ## Browser sandbox
 
