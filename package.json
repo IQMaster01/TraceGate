@@ -1,0 +1,26 @@
+{
+  "name": "tracegate",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13.0" },
+  "workspaces": ["packages/engine", "packages/cli", "apps/web"],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "cli:doctor": "npm run build --workspace @tracegate/cli && node packages/cli/dist/cli.js doctor",
+    "verify:docs": "node scripts/verify-docs.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@playwright/test": "^1.56.1",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.16.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  }
+}
