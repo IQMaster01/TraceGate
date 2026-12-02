@@ -273,6 +273,29 @@ describe('CLI input boundaries', () => {
     expect(broken.stderr).toBe('TraceGate could not start. Build the CLI and retry.\n')
   })
 
+
+  it('preserves exact numeric schema values through the CLI and composite Action', () => {
+    const trace = JSON.stringify({ ...sample, structuredOutput: 'wide-id' })
+    write(checkout, 'different.jsonl', trace.replace('"wide-id"', '9007199254740992'))
+    write(checkout, 'equal.jsonl', trace.replace('"wide-id"', '9007199254740993.0'))
+    write(checkout, 'wide.json', '{"const":9007199254740993}')
+    const args = ['--schema', 'wide.json', '--format', 'json']
+    const mismatch = cli(['check', 'good.jsonl', 'different.jsonl', ...args], checkout)
+    const match = cli(['check', 'good.jsonl', 'equal.jsonl', ...args], checkout)
+    const summary = path.join(dir, 'wide-summary.md')
+    const result = spawnSync(execPath, [path.join(action, 'run.mjs')], {
+      cwd: checkout, encoding: 'utf8',
+      env: { ...env, GITHUB_STEP_SUMMARY: summary, TRACEGATE_BUILD_OUTCOME: 'success',
+        TRACEGATE_BASELINE: 'good.jsonl', TRACEGATE_CANDIDATE: 'different.jsonl',
+        TRACEGATE_SCHEMA: 'wide.json', TRACEGATE_PRESET: '' },
+    })
+    expect.soft(mismatch.status).toBe(1)
+    expect.soft(JSON.parse(mismatch.stdout)).toMatchObject({ status: 'FAIL', schemaFailures: 1 })
+    expect.soft(match.status).toBe(0)
+    expect.soft(result.status).toBe(1)
+    expect(readFileSync(summary, 'utf8')).toContain('| Schema findings | 1 |')
+  })
+
   it('appends aggregate summaries and forwards Action exits 0–3', () => {
     const summary = path.join(dir, 'summary.md')
     const brokenAction = path.join(dir, '.github/actions/tracegate-gate')

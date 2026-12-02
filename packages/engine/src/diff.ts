@@ -1,6 +1,7 @@
 import { serializePrompt, simulateCache } from './cache-sim.js'
 import type { CacheOptions, CacheResult } from './cache-sim.js'
 import { JsonInputError, isPlainObject, parseJson } from './json.js'
+import type { JsonNode } from './json.js'
 import { detectLoops } from './loop-detector.js'
 import type { LoopFinding, LoopOptions } from './loop-detector.js'
 import { compileOutputSchema, SchemaBudget, SchemaInputError } from './output-schema.js'
@@ -182,19 +183,23 @@ function validateAttempt(
 ): GateFinding[] {
   const finding = { severity: 'error', line: record.line, side: 'candidate', case: identity } as const
   let output = record.structuredOutput
-  if (output === undefined) {
-    if (record.outputText === undefined) {
-      return [{ ...finding, code: 'missing-output', instancePath: '', message: 'No structured output or JSON output text was captured' }]
-    }
+  const raw = record.rawStructuredOutput
+  const text = output === undefined ? record.outputText : raw && Object.is(output, raw.value) ? raw.text : undefined
+  let source: JsonNode | undefined
+  if (text !== undefined) {
     try {
-      output = parseJson(record.outputText).value
+      source = parseJson(text)
+      output = source.value
     } catch (error) {
       if (!(error instanceof JsonInputError)) throw error
       if (error.code === 'resource-limit') throw new SchemaInputError(error.message)
       return [{ ...finding, code: 'invalid-json-output', instancePath: '', message: 'Captured output text is invalid JSON' }]
     }
   }
-  return schema.validate(output, budget).issues.map(({ message, instancePath }) => ({
+  if (output === undefined) {
+    return [{ ...finding, code: 'missing-output', instancePath: '', message: 'No structured output or JSON output text was captured' }]
+  }
+  return schema.validate(output, budget, source).issues.map(({ message, instancePath }) => ({
     ...finding, code: 'schema-validation', message, instancePath,
   }))
 }

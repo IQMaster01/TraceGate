@@ -1,3 +1,4 @@
+import { SchemaInputError, parseOutputSchema } from '@tracegate/engine'
 import type { CompareOptions } from '@tracegate/engine'
 import { InputError, JSON_BYTE_LIMIT, readJson } from './local-files.js'
 import type { LocalFiles } from './local-files.js'
@@ -141,7 +142,18 @@ export function resolveOptions(
   const loadSchema = (name: string, base?: string) => {
     const { bytes } = files.required(name, 'Schema', Math.min(JSON_BYTE_LIMIT, schemaBudget), base)
     schemaBudget -= bytes.length
-    return readJson(bytes, 'Schema')
+    let text: string
+    try {
+      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+    } catch {
+      throw new InputError('Schema file must contain valid UTF-8 JSON')
+    }
+    try {
+      return parseOutputSchema(text)
+    } catch (error) {
+      if (!(error instanceof SchemaInputError)) throw error
+      throw new InputError(error.message)
+    }
   }
   const schemas: NonNullable<CompareOptions['schemas']> = {}
   const schema = settings.get('schema')

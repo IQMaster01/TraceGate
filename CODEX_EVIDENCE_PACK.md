@@ -8,7 +8,7 @@
 | 4 | Core Deterministic Engine | `feat/core-engine` | GPT-6.2 Sol (Extra High) | [Engine implementation](packages/engine/src) and [fixture-backed tests](packages/engine/test) |
 | 5 | CLI and Repository CI | `feat/cli-and-ci` · base `70ee098` | GPT-6.2 Sol (Medium) | [CLI tests](packages/cli/test), [composite Action](.github/actions/tracegate-gate/action.yml), and [CI workflow](.github/workflows/ci.yml) |
 | 6 | Browser Sandbox and Playwright | `feat/web-sandbox` · base `4d05de0` | GPT-6.2 Sol (High) | [Web workspace](apps/web), [browser tests](apps/web/e2e), and [synthetic presets](fixtures) |
-| 7 | Live Demo and Quickstart | `docs/live-demo-link` · base `25ef9fc` | GPT-6 (Codex) | [Live demo and architecture](README.md#tracegate) and [quickstart](README.md#quickstart) |
+| 7 | Live Demo, Quickstart, and Pre-Submission Hardening | `docs/live-demo-link` · base `25ef9fc` · `fix/pre-submission-hardening` · base `41d4a3a` | GPT-6 (Codex) | [Live demo](README.md#tracegate), [quickstart](README.md#quickstart), and [adversarial audit](#pre-submission-adversarial-audit) |
 
 ## Entry 1 · Scaffold / Guardrails
 
@@ -75,8 +75,18 @@ All eight Playwright checks passed against the production build in Chromium:
 
 On Windows with Node.js 26.13.1, the workspace build, typecheck, lint, 97 unit tests, CLI doctor, documentation verifier, and whitespace checks passed. Inspected browser layouts at 1,440 px and 390 px.
 
-## Entry 7 · Live Demo and Quickstart
+## Entry 7 · Live Demo, Quickstart, and Pre-Submission Hardening
 
 Added the hosted sandbox link, a diagram showing how the browser worker and CLI share the offline engine, and a quickstart for the unit suite, CLI doctor, and browser suite. The Vercel URL returned HTTP 200. The README examples use synthetic fixtures.
 
 On Windows with Node.js 26.13.1, `npm test` passed 97 tests, `npm run cli:doctor` passed, and `npm run test:e2e` passed all eight Playwright tests. Playwright exited successfully after its local preview server was stopped manually during teardown. `node scripts/verify-docs.mjs` and `git diff --check` passed.
+
+### Pre-submission adversarial audit
+
+The audit found three Medium issues and zero Critical issues. JSON Schema could treat distinct large integers as equal and return a false pass from the CLI and composite Action. The browser omitted pricing diagnostics for incomplete usage and unmatched requests with unknown prices. The production layout clipped the gate verdict and overflowed at narrow widths, including on Vercel.
+
+Schema checks now use the original numeric text from schema files, native structured output, and captured JSON text. Exact decimal comparison distinguishes adjacent large values and accepts equivalent decimal and scientific notation. The browser displays pricing warnings with their source side and line. The header and verdict badge wrap where needed, with production Playwright coverage at 280, 320, 390, 513, and 769 px.
+
+Used `trace-regression-tdd` with synthetic inputs. Before implementation, `npm test -- packages/engine/test/diff.test.ts` reproduced two false passes. `npm test -- packages/engine/test/diff.test.ts packages/cli/test/cli.test.ts` also reproduced the CLI and Action false pass. After the fix, the combined command passed all 55 tests. `npm run test:e2e -- --grep 'explain incomplete|fit narrow'` reproduced both browser issues and then passed both checks.
+
+Verified on Windows with Node.js 26.13.1. `npm run typecheck`, `npm run lint`, `npm test` (100 tests), `npm run build`, `npm run cli:doctor`, `npm run test:e2e` (10 Chromium tests), and `node scripts/verify-docs.mjs` passed. `git diff --check` passed. The browser fixes were verified against the branch's local production build.

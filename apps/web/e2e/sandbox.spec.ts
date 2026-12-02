@@ -168,3 +168,44 @@ test('production replays, edits and uploads make no requests or persistent write
     cookies: document.cookie,
   }))).toEqual({ local: 0, session: 0, databases: [], caches: [], workers: [], cookies: '' })
 })
+
+test('custom uploads explain incomplete usage and unavailable pricing', async ({ page }) => {
+  await page.goto('/')
+  const complete = traceLine('baseline')
+  const missing = JSON.stringify({ ...JSON.parse(complete) as object, requestId: 'missing',
+    inputTokens: undefined, outputTokens: undefined })
+  const unpriced = JSON.stringify({ ...JSON.parse(complete) as object, requestId: 'unpriced',
+    caseId: 'new-case', model: 'unpriced-model' })
+  await upload(page, 'Baseline', 'baseline.jsonl', Buffer.from(complete))
+  await upload(page, 'Candidate', 'candidate.jsonl', Buffer.from(missing + '\n' + unpriced))
+  await expect(page.getByRole('status')).toHaveText('GATE PASSED')
+  const diagnostics = page.getByRole('region', { name: 'Diagnostics' })
+  const missingOutput = diagnostics.getByRole('listitem').filter({ hasText: 'Output token estimate is zero' })
+  const missingPrice = diagnostics.getByRole('listitem').filter({ hasText: 'No offline price exists' })
+  await expect(missingOutput).toContainText('Candidate line 1')
+  await expect(missingPrice).toContainText('Candidate line 2')
+  await expect(diagnostics.getByText('2 replay and pricing warnings', { exact: false })).toBeVisible()
+})
+
+test('the top bar and gate verdict fit narrow and breakpoint-adjacent widths', async ({ page }) => {
+  await page.goto('/')
+  for (const width of [280, 320, 390, 513, 769]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const [name, verdict] of [[/Broken Cache Prefix/, 'GATE FAILED'], [/Healthy Baseline/, 'GATE PASSED']] as const) {
+      await page.getByRole('button', { name }).click()
+      const status = page.getByRole('status')
+      await expect(status).toHaveText(verdict)
+      const overflow = await status.evaluate(badge => {
+        const card = badge.parentElement!
+        const topbar = document.querySelector('.topbar-content')!
+        const viewport = document.documentElement
+        return {
+          header: topbar.scrollWidth > topbar.clientWidth,
+          page: viewport.scrollWidth > viewport.clientWidth,
+          verdict: card.scrollWidth > card.clientWidth || badge.scrollWidth > badge.clientWidth,
+        }
+      })
+      expect.soft(overflow, width + ' px ' + verdict).toEqual({ header: false, page: false, verdict: false })
+    }
+  }
+})
