@@ -47,6 +47,7 @@ export interface TraceRecord {
   cachedInputTokens?: number
   outputTokens?: number
   structuredOutput?: JsonValue
+  rawStructuredOutput?: { value: JsonValue; text: string }
   outputText?: string
   cacheWriteUsage?: true
 }
@@ -245,7 +246,10 @@ class TraceLine {
     readIdentity(record, root)
     readUsage(record, root, ['inputTokens', 'outputTokens', 'cachedInputTokens'])
     const structured = member(root, 'structuredOutput')
-    if (structured) record.structuredOutput = structured.value
+    if (structured) {
+      record.structuredOutput = structured.value
+      record.rawStructuredOutput = { value: structured.value, text: this.text.slice(structured.start, structured.end) }
+    }
     const text = member(root, 'outputText')
     if (text) {
       if (typeof text.value !== 'string') invalid('outputText', text, 'Expected output text to be a string')

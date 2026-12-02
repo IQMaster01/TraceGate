@@ -1,5 +1,5 @@
-import { MAX_JSON_DEPTH, canonicalJson, codePoints, isObject, isPlainObject } from './json.js'
-import type { JsonValue } from './json.js'
+import { JsonInputError, MAX_JSON_DEPTH, canonicalJson, codePoints, isObject, isPlainObject, parseJson } from './json.js'
+import type { JsonNode, JsonValue } from './json.js'
 
 const DRAFT = 'https://json-schema.org/draft/2020-12/schema'
 const VALUE_TYPES = ['object', 'array', 'string', 'number', 'integer', 'boolean', 'null'] as const
@@ -21,6 +21,61 @@ export interface SchemaIssue {
 
 export class SchemaInputError extends Error {}
 
+class OutputSchemaDocument {
+  constructor(readonly root: JsonNode) {}
+}
+
+export function parseOutputSchema(text: string) {
+  try {
+    return new OutputSchemaDocument(parseJson(text))
+  } catch (error) {
+    if (!(error instanceof JsonInputError)) throw error
+    throw new SchemaInputError(error.message)
+  }
+}
+
+interface Decimal {
+  sign: -1 | 0 | 1
+  digits: string
+  exponent: number
+}
+
+// Store a normalized coefficient and exponent without expanding scientific notation.
+function exactDecimal(value: number, token: string | undefined, budget: SchemaBudget): Decimal {
+  if (!Number.isFinite(value)) throw new SchemaInputError('Output schema must contain JSON values')
+  const text = token ?? String(value)
+  budget.spend(Math.ceil(text.length / 64))
+  const [coefficient = '', power = '0'] = text.toLowerCase().split('e')
+  const negative = coefficient.startsWith('-')
+  const [whole = '', fraction = ''] = (negative ? coefficient.slice(1) : coefficient).split('.')
+  const digits = (whole + fraction).replace(/^0+/, '')
+  if (!digits) return { sign: 0, digits: '0', exponent: 0 }
+
+  let end = digits.length
+  while (digits[end - 1] === '0') end--
+  const powerNumber = Number(power)
+  const exponent = powerNumber + (digits.length - end - fraction.length)
+  if (![powerNumber, exponent, exponent + end].every(Number.isSafeInteger)) {
+    throw new SchemaInputError('Output schema numeric exponent is out of range')
+  }
+  return { sign: negative ? -1 : 1, digits: digits.slice(0, end), exponent }
+}
+
+function compareDecimals(left: Decimal, right: Decimal): number {
+  if (left.sign !== right.sign) return left.sign - right.sign
+  if (left.sign === 0) return 0
+  const difference = left.digits.length + left.exponent - (right.digits.length + right.exponent)
+  const coefficientOrder = left.digits < right.digits ? -1 : left.digits > right.digits ? 1 : 0
+  return left.sign * (Math.sign(difference) || coefficientOrder)
+}
+
+function schemaCanonical(value: JsonValue, source: JsonNode | undefined, budget: SchemaBudget): string {
+  return canonicalJson(value, source, (number, token) => {
+    const { sign, digits, exponent } = exactDecimal(number, token, budget)
+    return (sign < 0 ? '-' : '') + digits + 'e' + exponent
+  })
+}
+
 interface Rule {
   reject?: true
   types?: ValueType[]
@@ -31,7 +86,8 @@ interface Rule {
   enumeration?: ReadonlySet<string>
   constant?: string
   ref?: Rule
-  bounds?: Partial<Record<typeof countKeywords[number] | typeof numberKeywords[number], number>>
+  bounds?: Partial<Record<typeof countKeywords[number], number>>
+  numericBounds?: Partial<Record<typeof numberKeywords[number], Decimal>>
 }
 
 export class SchemaBudget {
@@ -44,7 +100,7 @@ export class SchemaBudget {
 }
 
 export interface CompiledOutputSchema {
-  validate(value: JsonValue, budget?: SchemaBudget): { valid: boolean; issues: SchemaIssue[] }
+  validate(value: JsonValue, budget?: SchemaBudget, source?: JsonNode): { valid: boolean; issues: SchemaIssue[] }
 }
 
 const childPath = (path: string, key: string) => path + '/' + key.replaceAll('~', '~0').replaceAll('/', '~1')
@@ -53,12 +109,13 @@ function isValueType(value: unknown): value is ValueType {
   return VALUE_TYPES.some(type => type === value)
 }
 
-function hasType(value: JsonValue, type: ValueType): boolean {
+function hasType(value: JsonValue, type: ValueType, token: string | undefined, budget: SchemaBudget): boolean {
   switch (type) {
     case 'null': return value === null
     case 'object': return isObject(value)
     case 'array': return Array.isArray(value)
-    case 'integer': return typeof value === 'number' && Number.isInteger(value)
+    case 'integer': return typeof value === 'number' &&
+      (token === undefined ? Number.isInteger(value) : exactDecimal(value, token, budget).exponent >= 0)
     default: return typeof value === type
   }
 }
@@ -83,12 +140,14 @@ function checkJson(value: unknown, budget: SchemaBudget, depth = 0): asserts val
 export function compileOutputSchema(
   schema: unknown, budget = new SchemaBudget(),
 ): CompiledOutputSchema {
-  checkJson(schema, budget)
+  const source = schema instanceof OutputSchemaDocument ? schema.root : undefined
+  const schemaValue = source ? source.value : schema
+  checkJson(schemaValue, budget)
   const pointers = new Map<string, Rule>()
   const anchors = new Map<string, Rule>()
   const references = new Map<Rule, string>()
 
-  function read(input: JsonValue, path: string): Rule {
+  function read(input: JsonValue, path: string, node?: JsonNode): Rule {
     budget.spend(1 + Math.ceil(path.length / 64))
     const rule: Rule = {}
     pointers.set(path, rule)
@@ -98,10 +157,10 @@ export function compileOutputSchema(
       return rule
     }
     if (!isObject(input)) throw new SchemaInputError('Expected an object or boolean output schema')
-    const node = input as Readonly<Record<string, JsonValue>>
-    const own = (key: string) => Object.hasOwn(node, key) ? node[key] : undefined
+    const schemaObject = input as Readonly<Record<string, JsonValue>>
+    const own = (key: string) => Object.hasOwn(schemaObject, key) ? schemaObject[key] : undefined
 
-    for (const key of Object.keys(node)) {
+    for (const key of Object.keys(schemaObject)) {
       if (!keywords.has(key)) throw new SchemaInputError('Unsupported output schema keyword')
     }
     const draft = own('$schema')
@@ -149,40 +208,49 @@ export function compileOutputSchema(
     const enumeration = own('enum')
     if (enumeration !== undefined) {
       if (!Array.isArray(enumeration) || enumeration.length === 0) throw new SchemaInputError('Output schema enum must be a nonempty array')
-      rule.enumeration = new Set(enumeration.map(canonicalJson))
+      const items = node?.fields?.get('enum')?.items
+      rule.enumeration = new Set(enumeration.map((value, index) => schemaCanonical(value, items?.[index], budget)))
     }
     const constant = own('const')
-    if (constant !== undefined) rule.constant = canonicalJson(constant)
+    if (constant !== undefined) rule.constant = schemaCanonical(constant, node?.fields?.get('const'), budget)
 
-    const bounds: NonNullable<Rule['bounds']> = {}
-    for (const key of [...countKeywords, ...numberKeywords]) {
+    for (const key of countKeywords) {
       const limit = own(key)
       if (limit === undefined) continue
-      const isCount = countKeywords.some(keyword => keyword === key)
-      if (typeof limit !== 'number' || (isCount && (!Number.isInteger(limit) || limit < 0))) {
-        throw new SchemaInputError('Invalid output schema numeric or length bound')
-      }
+      if (typeof limit !== 'number') throw new SchemaInputError('Invalid output schema numeric or length bound')
+      const decimal = exactDecimal(limit, node?.fields?.get(key)?.numberToken, budget)
+      if (decimal.sign < 0 || decimal.exponent < 0) throw new SchemaInputError('Invalid output schema numeric or length bound')
+      const bounds = rule.bounds ??= {}
       bounds[key] = limit
-      rule.bounds = bounds
+    }
+    for (const key of numberKeywords) {
+      const limit = own(key)
+      if (limit === undefined) continue
+      if (typeof limit !== 'number') throw new SchemaInputError('Invalid output schema numeric or length bound')
+      const bounds = rule.numericBounds ??= {}
+      bounds[key] = exactDecimal(limit, node?.fields?.get(key)?.numberToken, budget)
     }
     for (const key of ['properties', '$defs'] as const) {
       const children = own(key)
       if (children === undefined) continue
       if (!isObject(children)) throw new SchemaInputError('Output schema properties and definitions must be objects')
       const compiled = new Map<string, Rule>()
+      const sourceFields = node?.fields?.get(key)?.fields
       for (const [name, child] of Object.entries(children as Record<string, JsonValue>)) {
-        compiled.set(name, read(child, childPath(childPath(path, key), name)))
+        compiled.set(name, read(child, childPath(childPath(path, key), name), sourceFields?.get(name)))
       }
       if (key === 'properties') rule.properties = compiled
     }
     const additional = own('additionalProperties')
-    if (additional !== undefined) rule.additional = read(additional, childPath(path, 'additionalProperties'))
+    if (additional !== undefined) {
+      rule.additional = read(additional, childPath(path, 'additionalProperties'), node?.fields?.get('additionalProperties'))
+    }
     const items = own('items')
-    if (items !== undefined) rule.items = read(items, childPath(path, 'items'))
+    if (items !== undefined) rule.items = read(items, childPath(path, 'items'), node?.fields?.get('items'))
     return rule
   }
 
-  const root = read(schema, '')
+  const root = read(schemaValue, '', source)
   for (const [rule, fragment] of references) {
     const target = fragment === '' || fragment.startsWith('/') ? pointers.get(fragment) : anchors.get(fragment)
     if (!target) throw new SchemaInputError('Unresolved output schema reference')
@@ -203,24 +271,24 @@ export function compileOutputSchema(
   }
 
   return {
-    validate(value, work = new SchemaBudget()) {
+    validate(value, work = new SchemaBudget(), instanceSource) {
       const issues: SchemaIssue[] = []
       const serialized = new WeakMap<object, string>()
-      const canonical = (input: JsonValue) => {
+      const canonical = (input: JsonValue, node: JsonNode | undefined) => {
         if (input === null || typeof input !== 'object') {
           checkJson(input, work)
-          return canonicalJson(input)
+          return schemaCanonical(input, node, work)
         }
         let text = serialized.get(input)
         if (text === undefined) {
           checkJson(input, work)
-          text = canonicalJson(input)
+          text = schemaCanonical(input, node, work)
           serialized.set(input, text)
         }
         return text
       }
 
-      function visit(rule: Rule, current: JsonValue, path: string, depth: number) {
+      function visit(rule: Rule, current: JsonValue, path: string, depth: number, node?: JsonNode) {
         work.spend(1 + Math.ceil(path.length / 64))
         if (depth > MAX_JSON_DEPTH * 2) throw new SchemaInputError('Output schema evaluation depth limit exceeded')
         const issue = (keyword: string, message: string, instancePath = path) => {
@@ -231,13 +299,13 @@ export function compileOutputSchema(
           issue('false', 'The schema disallows this value')
           return
         }
-        if (rule.ref) visit(rule.ref, current, path, depth + 1)
-        if (rule.types && !rule.types.some(type => hasType(current, type))) {
+        if (rule.ref) visit(rule.ref, current, path, depth + 1, node)
+        if (rule.types && !rule.types.some(type => hasType(current, type, node?.numberToken, work))) {
           issue('type', 'Expected ' + rule.types.join(' or '))
           return
         }
-        if (rule.enumeration && !rule.enumeration.has(canonical(current))) issue('enum', 'Value is outside the allowed choices')
-        if (rule.constant !== undefined && rule.constant !== canonical(current)) issue('const', 'Value differs from the required constant')
+        if (rule.enumeration && !rule.enumeration.has(canonical(current, node))) issue('enum', 'Value is outside the allowed choices')
+        if (rule.constant !== undefined && rule.constant !== canonical(current, node)) issue('const', 'Value differs from the required constant')
 
         const checkBounds = (count: number, min: typeof countKeywords[number], max: typeof countKeywords[number]) => {
           const minimum = rule.bounds?.[min]
@@ -255,25 +323,26 @@ export function compileOutputSchema(
           }
           for (const key of properties) {
             const child = rule.properties?.get(key) ?? rule.additional
-            if (child) visit(child, (current as Record<string, JsonValue>)[key]!, childPath(path, key), depth + 1)
+            if (child) visit(child, (current as Record<string, JsonValue>)[key]!, childPath(path, key), depth + 1, node?.fields?.get(key))
           }
         } else if (Array.isArray(current)) {
           checkBounds(current.length, 'minItems', 'maxItems')
           const items = rule.items
-          if (items) current.forEach((item: JsonValue, index) => visit(items, item, childPath(path, String(index)), depth + 1))
+          if (items) current.forEach((item: JsonValue, index) => visit(items, item, childPath(path, String(index)), depth + 1, node?.items?.[index]))
         } else if (typeof current === 'string' && (rule.bounds?.minLength !== undefined || rule.bounds?.maxLength !== undefined)) {
           work.spend(Math.ceil(current.length / 64))
           checkBounds(codePoints(current), 'minLength', 'maxLength')
-        } else if (typeof current === 'number' && rule.bounds) {
-          const { minimum, maximum, exclusiveMinimum, exclusiveMaximum } = rule.bounds
-          if (minimum !== undefined && current < minimum) issue('minimum', 'Value is below the minimum')
-          if (maximum !== undefined && current > maximum) issue('maximum', 'Value is above the maximum')
-          if (exclusiveMinimum !== undefined && current <= exclusiveMinimum) issue('exclusiveMinimum', 'Value must exceed the minimum')
-          if (exclusiveMaximum !== undefined && current >= exclusiveMaximum) issue('exclusiveMaximum', 'Value must be below the maximum')
+        } else if (typeof current === 'number' && rule.numericBounds) {
+          const decimal = exactDecimal(current, node?.numberToken, work)
+          const { minimum, maximum, exclusiveMinimum, exclusiveMaximum } = rule.numericBounds
+          if (minimum && compareDecimals(decimal, minimum) < 0) issue('minimum', 'Value is below the minimum')
+          if (maximum && compareDecimals(decimal, maximum) > 0) issue('maximum', 'Value is above the maximum')
+          if (exclusiveMinimum && compareDecimals(decimal, exclusiveMinimum) <= 0) issue('exclusiveMinimum', 'Value must exceed the minimum')
+          if (exclusiveMaximum && compareDecimals(decimal, exclusiveMaximum) >= 0) issue('exclusiveMaximum', 'Value must be below the maximum')
         }
       }
 
-      visit(root, value, '', 0)
+      visit(root, value, '', 0, instanceSource)
       return { valid: issues.length === 0, issues }
     },
   }

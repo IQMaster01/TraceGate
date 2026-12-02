@@ -70,7 +70,7 @@ code { font-family: var(--mono); }
 .stat .stat-value { color: var(--ink); font: 700 clamp(.94rem, 1.65vw, 1.38rem) var(--mono); margin-block: .28rem .15rem; }
 .stat-value span { color: var(--muted); }
 .stat .warning-text { color: var(--bad); font-weight: 650; }
-.verdict-badge { display: inline-flex; width: fit-content; gap: .5rem; align-items: center; white-space: nowrap; font: 750 .82rem var(--mono); border-radius: .3rem; padding: .4rem .5rem; color: var(--muted); background: #eef1f7; }
+.verdict-badge { display: inline-flex; width: fit-content; gap: .5rem; align-items: center; max-width: 100%; overflow-wrap: anywhere; font: 750 .82rem var(--mono); border-radius: .3rem; padding: .4rem .5rem; color: var(--muted); background: #eef1f7; }
 .verdict[data-status="FAIL"] .verdict-badge, .verdict[data-status="INVALID"] .verdict-badge { color: var(--bad); background: #ffe8ef; }
 .verdict[data-status="PASS"] .verdict-badge { color: var(--good); background: #e5f7ef; }
 .stat-costs { display: flex; gap: .85rem; flex-wrap: wrap; }
@@ -138,6 +138,8 @@ footer { color: var(--muted); font-size: .8125rem; padding: .15rem 0 1.75rem; }
 }
 
 @media (max-width: 48rem) {
+  .topbar-content { flex-wrap: wrap; gap: .5rem 1rem; padding-block: .5rem; }
+  .topbar nav { gap: 1rem; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
   .sidebar { grid-template-columns: 1.2fr 1fr; gap: .65rem; }
   .hero { padding-block: 1.75rem 1.45rem; }

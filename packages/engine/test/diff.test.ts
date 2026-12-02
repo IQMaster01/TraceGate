@@ -184,3 +184,30 @@ test('rejects non-JSON schema objects, including configurations with inherited r
     status: 'INVALID', exitCode: 2, findings: [{ code: 'invalid-schema' }],
   })
 })
+
+test('compares exact structured output numbers from native and captured JSON', () => {
+  const usage = { inputTokens: 0, outputTokens: 0 }
+  const baseline = records(native('baseline', usage))
+  const structured = records(native('candidate', { ...usage, structuredOutput: { id: 'wide-id' } })
+    .replace('"wide-id"', '9007199254740993'))
+  const captured = records(native('candidate', { ...usage, outputText: '{"id":9007199254740993}' }))
+  const equivalent = records(native('candidate', { ...usage, outputText: '{"id":9007199254740992.0}' }))
+  const schemas = { default: { properties: { id: { const: 9007199254740992 } } } }
+  expect(engine.compareTraces(baseline, structured, { schemas })).toMatchObject({
+    status: 'FAIL', exitCode: 1, findings: [{ code: 'schema-validation', instancePath: '/id' }],
+  })
+  expect(engine.compareTraces(baseline, captured, { schemas }).exitCode).toBe(1)
+  expect(engine.compareTraces(baseline, equivalent, { schemas }).exitCode).toBe(0)
+})
+
+test('checks exact numbers in nested enum values, integer types, and numeric bounds', () => {
+  const usage = { inputTokens: 0, outputTokens: 0 }
+  const baseline = records(native('baseline', usage))
+  const different = records(native('candidate', { ...usage, outputText: '[1.0000000000000001]' }))
+  const equivalent = records(native('candidate', { ...usage, outputText: '[10e-1]' }))
+  for (const schema of [{ enum: [[1]] }, { items: { type: 'integer' } }, { items: { maximum: 1 } }]) {
+    const schemas = { default: schema }
+    expect(engine.compareTraces(baseline, different, { schemas }).exitCode).toBe(1)
+    expect(engine.compareTraces(baseline, equivalent, { schemas }).exitCode).toBe(0)
+  }
+})

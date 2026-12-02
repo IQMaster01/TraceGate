@@ -198,28 +198,32 @@ export function orderedJson(node: JsonNode): string {
   return parts.join('')
 }
 
-export function canonicalJson(value: JsonValue): string {
+export function canonicalJson(
+  value: JsonValue, source?: JsonNode, formatNumber?: (value: number, token?: string) => string,
+): string {
   const parts: string[] = []
-  function visit(item: JsonValue) {
+  function visit(item: JsonValue, node?: JsonNode) {
     if (isObject(item)) {
       parts.push('{')
       Object.keys(item).sort().forEach((key, index) => {
         if (index) parts.push(',')
         parts.push(JSON.stringify(key), ':')
-        visit((item as JsonObject)[key]!)
+        visit((item as JsonObject)[key]!, node?.fields?.get(key))
       })
       parts.push('}')
     } else if (Array.isArray(item)) {
       parts.push('[')
       item.forEach((child: JsonValue, index) => {
         if (index) parts.push(',')
-        visit(child)
+        visit(child, node?.items?.[index])
       })
       parts.push(']')
+    } else if (typeof item === 'number' && formatNumber) {
+      parts.push(formatNumber(item, node?.numberToken))
     } else {
       parts.push(JSON.stringify(item))
     }
   }
-  visit(value)
+  visit(value, source)
   return parts.join('')
 }

@@ -137,13 +137,19 @@ export function Findings({ report }: { report: Analysis | undefined }) {
     ...report.candidate.diagnostics.map(issue => ({ issue, side: 'Candidate' })),
   ]
   const gates = report.findings.map(issue => ({ issue, side: issue.side === 'baseline' ? 'Baseline' : issue.side === 'candidate' ? 'Candidate' : 'Comparison' }))
-  const entries = [...imports, ...gates]
+  const key = (side: string, issue: Pick<Diagnostic, 'line' | 'code'>) => JSON.stringify([side, issue.line, issue.code])
+  const gateKeys = new Set(gates.map(({ side, issue }) => key(side, issue)))
+  const pricing = [
+    ...report.baseline.pricingDiagnostics.map(issue => ({ issue, side: 'Baseline' })),
+    ...report.candidate.pricingDiagnostics.map(issue => ({ issue, side: 'Candidate' })),
+  ].filter(({ side, issue }) => !gateKeys.has(key(side, issue)))
+  const entries = [...imports, ...gates, ...pricing]
   if (!entries.length) return null
   function detail(issue: Pick<Diagnostic, 'line' | 'sourceColumn'>) {
     return issue.line === undefined ? '' : ` line ${issue.line}${issue.sourceColumn === undefined ? '' : `, character ${issue.sourceColumn + 1}`}`
   }
   return <section className="panel findings" aria-labelledby="findings-heading">
-    <div className="panel-head"><div><h2 id="findings-heading">Diagnostics</h2><p>{imports.length} import warnings or errors · {gates.length} gate findings</p></div></div>
+    <div className="panel-head"><div><h2 id="findings-heading">Diagnostics</h2><p>{imports.length} import warnings or errors · {gates.length} gate findings · {pricing.length} replay and pricing warnings</p></div></div>
     <ul>{entries.slice(0, visible).map(({ issue, side }, index) => <li key={index}>
       <strong>{side}{detail(issue)}</strong>
       <span>{issue.message}{'instancePath' in issue && typeof issue.instancePath === 'string' && issue.instancePath && ` (${issue.instancePath})`}</span>
